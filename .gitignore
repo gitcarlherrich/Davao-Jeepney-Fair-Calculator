@@ -1,12 +1,22 @@
 
-# Compiled C executables
+# Compiled executables
 *.exe
 fare
+test
 
-# Temporary files
-tempCodeRunnerFile.c
+# Object files
 *.o
+
+# Temporary Code Runner files
+tempCodeRunnerFile.c
+
+# Debug files
+*.out
+*.log
+
+# Operating system files
+.DS_Store
+Thumbs.db
 
 # VS Code settings (optional)
 .vscode/
-
