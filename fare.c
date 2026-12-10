@@ -47,7 +47,7 @@ const Passenger PASSENGERS[PASSENGER_COUNT] = {
     {"PWD", DISCOUNT_PERCENT}
 };
 
-/* This array lists the four routes. Distances are in tenths of a km. */
+/* This array lists the six routes. Distances are in tenths of a km. */
 const Route ROUTES[] = {
     {"Toril - Roxas", "Southern to Central", 10, {
         {"Toril", 0},
@@ -95,6 +95,20 @@ const Route ROUTES[] = {
         {"Ulas", 98},
         {"Catalunan Pequeno", 124},
         {"Mintal", 172}
+    }},
+    {"Toril - Ecoland", "Southern to Central", 5, {
+        {"Toril", 0},
+        {"Ulas", 76},
+        {"Bangkal", 79},
+        {"Matina Crossing", 107},
+        {"SM City Davao / Ecoland", 149},
+    }},
+    {"Ecoland - Toril", "Central to Southern", 5, {
+        {"SM City Davao / Ecoland", 0},
+        {"Matina Crossing", 37},
+        {"Bangkal", 82},
+        {"Ulas", 98},
+        {"Toril", 109},
     }}
 };
 
