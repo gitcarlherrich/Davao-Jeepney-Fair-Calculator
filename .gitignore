@@ -1,22 +1,26 @@
 
-# Compiled executables
+# Compiled executable files
 *.exe
+*.out
 fare
-test
 
 # Object files
 *.o
-
-# Temporary Code Runner files
-tempCodeRunnerFile.c
+*.obj
 
 # Debug files
-*.out
-*.log
+*.pdb
+*.ilk
+
+# IDE and editor files
+.vscode/
+.idea/
 
 # Operating system files
 .DS_Store
 Thumbs.db
+desktop.ini
 
-# VS Code settings (optional)
-.vscode/
+# Temporary files
+*.tmp
+*.temp
