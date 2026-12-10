@@ -1,45 +1,42 @@
 /*
  * Davao City Jeepney Fare Calculator
- * Traditional jeepney routes between Southern and Central Davao.
+ * Route guide and fare calculator for selected Davao City jeepney corridors.
  *
- * The passenger picks a route, a boarding stop and a drop-off stop.
- * The fare is computed from the distance actually ridden.
+ * The passenger selects a route, boarding stop, drop-off stop, and
+ * passenger type. The fare is based on the distance actually travelled.
  */
 
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
 
-#define BASE_FARE_CENTAVOS 1400   /* Minimum fare for the first 4 km. */
+#define BASE_FARE_CENTAVOS 1400
 #define BASE_DISTANCE_KM 4
-#define PER_KM_CENTAVOS 200       /* Fare for each succeeding km. */
-#define DISCOUNT_PERCENT 20       /* Student, senior citizen and PWD. */
-#define ROUNDING_CENTAVOS 25      /* Fares are rounded up to the next 25 centavos. */
-#define BOX_INNER 51              /* Width of every boxed screen. */
+#define PER_KM_CENTAVOS 200
+#define DISCOUNT_PERCENT 20
+#define ROUNDING_CENTAVOS 25
+#define BOX_INNER 51
 #define MAX_STOPS 12
 #define PASSENGER_COUNT 4
 
-/* A passenger keeps a name string and the discount they receive. */
 typedef struct {
-    char name[24]; /* This character array stores the passenger type name. */
+    char name[24];
     int discountPercent;
 } Passenger;
 
-/* A stop keeps its name and its distance from the start of the route. */
 typedef struct {
-    char name[32];  /* This character array stores the stop name. */
-    int kmTenths;   /* Distance from the first stop, in tenths of a km (7.4 km = 74). */
+    char name[48];
+    int kmTenths;
 } Stop;
 
-/* A route keeps its names and an array of stops in riding order. */
 typedef struct {
-    char name[24];
-    char direction[24];
+    char name[32];
+    char category[32];
+    char direction[32];
     int stopCount;
-    Stop stops[MAX_STOPS]; /* This array lists the stops of the route in order. */
+    Stop stops[MAX_STOPS];
 } Route;
 
-/* This array lists the four passenger types used by the program. */
 const Passenger PASSENGERS[PASSENGER_COUNT] = {
     {"Regular", 0},
     {"Student", DISCOUNT_PERCENT},
@@ -47,60 +44,209 @@ const Passenger PASSENGERS[PASSENGER_COUNT] = {
     {"PWD", DISCOUNT_PERCENT}
 };
 
-/* This array lists the four routes. Distances are in tenths of a km. */
+/*
+ * Distances are cumulative distances from the first stop, stored in tenths
+ * of a kilometer. Each direction has its own stop sequence and distances.
+ */
 const Route ROUTES[] = {
-    {"Toril - Roxas", "Southern to Central", 10, {
-        {"Toril", 0},
-        {"Ulas", 74},
-        {"Bangkal", 90},
-        {"Matina Crossing", 109},
-        {"SM City Davao / Ecoland", 139},
-        {"Bolton Bridge", 147},
-        {"Felcris Centrale", 156},
-        {"Quezon Boulevard", 170},
-        {"Claveria / C.M. Recto Avenue", 203},
+    /* 1. Southern <-> Central Davao */
+    {"Toril - Roxas", "Southern-Central", "Southern to Central", 10, {
+        {"Toril", 0}, {"Ulas", 74}, {"Bangkal", 90},
+        {"Matina Crossing", 109}, {"SM City Davao / Ecoland", 139},
+        {"Bolton Bridge", 147}, {"Felcris Centrale", 156},
+        {"Quezon Boulevard", 170}, {"Claveria / C.M. Recto Avenue", 203},
         {"Roxas Avenue", 206}
     }},
-    {"Roxas - Toril", "Central to Southern", 9, {
-        {"Roxas Avenue", 0},
-        {"Ponciano (C. Bangoy) Street", 10},
+    {"Roxas - Toril", "Southern-Central", "Central to Southern", 9, {
+        {"Roxas Avenue", 0}, {"Ponciano (C. Bangoy) Street", 10},
         {"Elpidio Quirino Avenue", 23},
         {"Bankerohan (Quirino Extension)", 38},
-        {"Generoso (Bankerohan) Bridge", 42},
-        {"Matina Crossing", 63},
-        {"Bangkal", 82},
-        {"Ulas", 98},
-        {"Toril", 173}
+        {"Generoso (Bankerohan) Bridge", 42}, {"Matina Crossing", 63},
+        {"Bangkal", 82}, {"Ulas", 98}, {"Toril", 173}
     }},
-    {"Mintal - Roxas", "Southern to Central", 10, {
-        {"Mintal", 0},
-        {"Catalunan Pequeno", 48},
-        {"Ulas", 74},
-        {"Bangkal", 90},
-        {"Matina Crossing", 109},
-        {"SM City Davao / Ecoland", 139},
-        {"Bolton Bridge", 147},
-        {"Felcris Centrale", 156},
-        {"Quezon Boulevard", 170},
+    {"Mintal - Roxas", "Southern-Central", "Southern to Central", 10, {
+        {"Mintal", 0}, {"Catalunan Pequeno", 48}, {"Ulas", 74},
+        {"Bangkal", 90}, {"Matina Crossing", 109},
+        {"SM City Davao / Ecoland", 139}, {"Bolton Bridge", 147},
+        {"Felcris Centrale", 156}, {"Quezon Boulevard", 170},
         {"Roxas Avenue", 188}
     }},
-    {"Roxas - Mintal", "Central to Southern", 10, {
-        {"Roxas Avenue", 0},
-        {"Ponciano Street", 10},
-        {"Quirino Avenue", 23},
+    {"Roxas - Mintal", "Southern-Central", "Central to Southern", 10, {
+        {"Roxas Avenue", 0}, {"Ponciano (C. Bangoy) Street", 10},
+        {"Elpidio Quirino Avenue", 23},
         {"Quirino Extension / Bankerohan", 38},
-        {"Bankerohan Bridge", 42},
-        {"Matina Crossing", 63},
-        {"Bangkal", 82},
-        {"Ulas", 98},
-        {"Catalunan Pequeno", 124},
+        {"Bankerohan Bridge", 42}, {"Matina Crossing", 63},
+        {"Bangkal", 82}, {"Ulas", 98}, {"Catalunan Pequeno", 124},
         {"Mintal", 172}
+    }},
+    {"Toril - Ecoland", "Southern-Central", "Southern to Central", 5, {
+        {"Toril", 0}, {"Ulas", 76}, {"Bangkal", 79},
+        {"Matina Crossing", 107}, {"SM City Davao / Ecoland", 149}
+    }},
+    {"Ecoland - Toril", "Southern-Central", "Central to Southern", 5, {
+        {"SM City Davao / Ecoland", 0}, {"Matina Crossing", 37},
+        {"Bangkal", 82}, {"Ulas", 98}, {"Toril", 190}
+    }},
+    {"Matina Crossing - Agdao", "Southern-Central", "Southern to Central", 6, {
+        {"Matina Crossing", 0}, {"MacArthur Highway", 5},
+        {"Pichon Street / Magallanes", 46},
+        {"Claveria / C.M. Recto Avenue", 54},
+        {"R. Magsaysay Avenue", 67}, {"Agdao Public Market", 83}
+    }},
+    {"Agdao - Matina Crossing", "Southern-Central", "Central to Southern", 6, {
+        {"Agdao Public Market", 0}, {"R. Magsaysay Avenue", 18},
+        {"San Pedro Street", 30}, {"Quezon Boulevard", 39},
+        {"Pichon Street / Magallanes", 43}, {"Matina Crossing", 97}
+    }},
+
+    /* 2. Central <-> Northern Davao */
+    {"Claveria - Sasa", "Central-Northern", "Central to Northern", 11, {
+        {"Claveria (C.M. Recto Avenue)", 0}, {"J.P. Laurel Avenue", 12},
+        {"Bajada", 21}, {"Gaisano Mall of Davao (G-Mall Bajada)", 26},
+        {"Abreeza Mall", 39}, {"SSS Bajada (J.P. Laurel Avenue)", 45},
+        {"Robinsons Cybergate / DCWD area", 51}, {"SM Lanang", 68},
+        {"Damosa (Lanang)", 76},
+        {"Pampanga / Crossing Airport (Maharlika Highway)", 98},
+        {"Sasa", 153}
+    }},
+    {"Sasa - Claveria", "Central-Northern", "Northern to Central", 9, {
+        {"Sasa", 0}, {"Azuela Cove area", 42}, {"R. Castillo Street", 58},
+        {"Agdao Flyover", 74}, {"Leon Garcia Street", 81},
+        {"Magsaysay Park", 85}, {"Quezon Boulevard", 105},
+        {"Rizal Street", 128}, {"Claveria (C.M. Recto Avenue)", 135}
+    }},
+    {"Buhangin - Bankerohan", "Central-Northern", "Northern to Central", 9, {
+        {"Buhangin", 0}, {"Buhangin Road", 12}, {"Dacudao Avenue", 31},
+        {"Vinzon Street / Cabaguio Avenue", 38},
+        {"Agdao Flyover / Leon Garcia Street", 52},
+        {"F. Bangoy Street / Lapu-Lapu Street", 61},
+        {"Gempesaw Street / Sta. Ana Avenue", 69},
+        {"R. Magsaysay Avenue", 75}, {"Bankerohan", 95}
+    }},
+    {"Bankerohan - Buhangin", "Central-Northern", "Central to Northern", 9, {
+        {"Bankerohan", 0}, {"R. Magsaysay Avenue", 23},
+        {"Sta. Ana Avenue / Gempesaw Street", 29},
+        {"F. Bangoy Street / Lapu-Lapu Street", 37},
+        {"Leon Garcia Street / Agdao Flyover", 46},
+        {"Cabaguio Avenue / Vinzon Street", 60},
+        {"Dacudao Avenue", 67}, {"Buhangin Road", 86},
+        {"Buhangin", 98}
+    }},
+    {"Panacan - Claveria", "Central-Northern", "Northern to Central", 9, {
+        {"Panacan", 0}, {"Sasa", 35}, {"J.P. Laurel Avenue", 96},
+        {"Cabaguio Avenue", 111},
+        {"Agdao Flyover / Leon Garcia Street", 134},
+        {"Leon Garcia Street", 145},
+        {"Guerrero Street / Aurora Quezon Street", 157},
+        {"Roxas Avenue", 174}, {"Claveria / C.M. Recto Avenue", 186}
+    }},
+    {"Claveria - Panacan", "Central-Northern", "Central to Northern", 9, {
+        {"Claveria / C.M. Recto Avenue", 0}, {"Roxas Avenue", 12},
+        {"Aurora Quezon Street / Guerrero Street", 29},
+        {"R. Magsaysay Avenue", 41},
+        {"Leon Garcia Street / Agdao Flyover", 52},
+        {"Cabaguio Avenue", 75}, {"J.P. Laurel Avenue", 90},
+        {"Sasa", 151}, {"Panacan", 189}
+    }},
+
+    /* 3. Western <-> Central Davao */
+    {"Calinan - Roxas", "Western-Central", "Western to Central", 12, {
+        {"Calinan", 0}, {"Tugbok", 78}, {"Mintal", 132},
+        {"Catalunan Pequeno", 180}, {"Ulas", 206}, {"Bangkal", 222},
+        {"Matina Crossing", 250},
+        {"Quimpo Boulevard / SM City Davao Ecoland", 288},
+        {"Bolton Bridge", 316}, {"Felcris Centrale", 323},
+        {"Quezon Boulevard", 348}, {"Roxas Avenue", 377}
+    }},
+    {"Roxas - Calinan", "Western-Central", "Central to Western", 12, {
+        {"Roxas Avenue", 0}, {"Ponciano / C. Bangoy Street", 10},
+        {"Quirino Avenue", 23}, {"Quirino Extension / Bankerohan", 38},
+        {"Bankerohan Bridge", 42}, {"Matina Crossing", 83},
+        {"Bangkal", 111}, {"Ulas", 127}, {"Catalunan Pequeno", 153},
+        {"Mintal", 201}, {"Tugbok", 255}, {"Calinan", 385}
+    }},
+
+    /* 4. Eastern <-> Central Davao */
+    {"Bankerohan - Agdao", "Eastern-Central", "Central to Eastern", 10, {
+        {"Bankerohan", 0}, {"Magallanes Street (Pichon Street)", 8},
+        {"Ramon Magsaysay Avenue", 22}, {"J.P. Laurel Avenue", 31},
+        {"Guzman Street", 40}, {"F. Bangoy Street", 46},
+        {"Monteverde Street", 53}, {"Sobrecarey Street", 59},
+        {"Leon Garcia Street", 64}, {"Agdao Public Market", 71}
+    }},
+    {"Agdao - Bankerohan", "Eastern-Central", "Eastern to Central", 6, {
+        {"Agdao Public Market", 0}, {"Leon Garcia Street", 8},
+        {"Aurora Quezon Street", 25}, {"Quezon Boulevard", 34},
+        {"San Pedro Street", 41}, {"Bankerohan", 52}
+    }},
+    {"Maa - Bankerohan", "Eastern-Central", "Eastern to Central", 5, {
+        {"Maa Crossing", 0}, {"Maa Road", 25},
+        {"S&R / NCCC Mall Maa", 55}, {"Bankerohan Bridge", 71},
+        {"Bankerohan", 78}
+    }},
+    {"Bankerohan - Maa", "Eastern-Central", "Central to Eastern", 5, {
+        {"Bankerohan", 0}, {"Bankerohan Bridge", 7},
+        {"S&R / NCCC Mall Maa", 17}, {"Maa Road", 30},
+        {"Maa Crossing", 44}
+    }},
+    {"Maa - Agdao", "Eastern-Central", "Eastern to Central", 8, {
+        {"Maa Crossing / Magtuod", 0}, {"S&R / NCCC Mall Maa", 18},
+        {"Quirino Avenue", 34}, {"Pichon Street / Magallanes", 42},
+        {"Claveria / C.M. Recto Avenue", 51},
+        {"R. Magsaysay Avenue", 62},
+        {"Sta. Ana Avenue / Lapu-Lapu Street", 72},
+        {"Agdao Flyover / Agdao Market", 83}
+    }},
+    {"Agdao - Maa", "Eastern-Central", "Central to Eastern", 10, {
+        {"Agdao Market / Agdao Flyover", 0},
+        {"Lapu-Lapu Street / Sta. Ana Avenue", 11},
+        {"R. Magsaysay Avenue", 21}, {"Ponciano / Bangoy Street", 30},
+        {"Rizal Street", 34}, {"Pelayo Street", 38},
+        {"San Pedro Street", 41}, {"Quirino Avenue", 49},
+        {"NCCC Mall Maa / S&R", 66}, {"Maa Crossing / Magtuod", 85}
+    }},
+    {"Matina Pangi - Roxas", "Eastern-Central", "Eastern to Central", 10, {
+        {"Matina Pangi", 0}, {"CenterPoint Plaza", 25},
+        {"Matina Crossing / MacArthur Highway", 31},
+        {"Bankerohan", 67},
+        {"Quirino Avenue / Gaisano Mall Bajada", 92},
+        {"Sta. Ana Avenue / Guerrero Street", 111},
+        {"R. Magsaysay Avenue / Uyanguren", 115},
+        {"Magsaysay Park", 118},
+        {"Quezon Boulevard / San Pedro Street", 138},
+        {"Roxas Avenue", 149}
+    }},
+    {"Roxas - Matina Pangi", "Eastern-Central", "Central to Eastern", 8, {
+        {"Roxas Avenue", 0},
+        {"San Pedro Street / Quezon Boulevard", 11},
+        {"Magsaysay Park", 29},
+        {"Sta. Ana Avenue / Gaisano Mall Bajada", 55},
+        {"Quirino Avenue", 80},
+        {"McArthur Highway / Matina Crossing", 116},
+        {"CenterPoint Plaza", 122}, {"Matina Pangi", 147}
+    }},
+
+    /* 5. Northern <-> Southern Davao */
+    {"Panacan - SM City Davao", "Northern-Southern", "Northern to Southern", 12, {
+        {"Panacan", 0}, {"Sasa / Sasa Wharf", 38}, {"SM Lanang", 89},
+        {"Damosa / Lanang", 95}, {"Robinsons Cybergate / DCWD", 105},
+        {"Abreeza Mall", 116}, {"Victoria Plaza", 121},
+        {"Gaisano Mall Bajada", 134}, {"Acacia / Ponciano Street", 145},
+        {"Roxas Avenue / Claveria", 156}, {"Quezon Boulevard", 165},
+        {"SM City Davao / Ecoland", 248}
+    }},
+    {"SM City Davao - Panacan", "Northern-Southern", "Southern to Northern", 12, {
+        {"SM City Davao / Ecoland", 0}, {"Quezon Boulevard", 61},
+        {"Claveria / C.M. Recto Avenue", 73}, {"Ponciano Street", 81},
+        {"Gaisano Mall Bajada", 96}, {"Victoria Plaza", 109},
+        {"Abreeza Mall", 114}, {"Robinsons Cybergate / DCWD", 125},
+        {"Damosa / Lanang", 135}, {"SM Lanang", 141},
+        {"Sasa Wharf / Sasa Pier", 192}, {"Panacan", 230}
     }}
 };
 
 #define ROUTE_COUNT ((int)(sizeof ROUTES / sizeof ROUTES[0]))
 
-/* Reads one line; the prompt and input buffer are character arrays. */
 int readInputLine(const char prompt[], char buffer[], int bufferSize)
 {
     int character;
@@ -110,7 +256,6 @@ int readInputLine(const char prompt[], char buffer[], int bufferSize)
     if (fgets(buffer, bufferSize, stdin) == NULL) {
         return 0;
     }
-
     if (strchr(buffer, '\n') == NULL && !feof(stdin)) {
         while ((character = getchar()) != '\n' && character != EOF) {
         }
@@ -119,13 +264,12 @@ int readInputLine(const char prompt[], char buffer[], int bufferSize)
     return 1;
 }
 
-/* Reads an integer in range and uses a pointer to return the answer. */
 int readInteger(const char prompt[], int minimum, int maximum, int *answer)
 {
-    char line[128]; /* This array holds the line typed by the user. */
+    char line[128];
     int status;
     long value;
-    char *end; /* strtol uses this pointer to show where the number ends. */
+    char *end;
 
     for (;;) {
         status = readInputLine(prompt, line, sizeof(line));
@@ -151,21 +295,18 @@ int readInteger(const char prompt[], int minimum, int maximum, int *answer)
     }
 }
 
-/* Rounds centavos up to the next 25 centavos (11.20 becomes 11.25). */
 int roundFare(int centavos)
 {
     return ((centavos + ROUNDING_CENTAVOS - 1) / ROUNDING_CENTAVOS)
            * ROUNDING_CENTAVOS;
 }
 
-/* Calculates a fare from the exact distance, given in tenths of a km. */
 int calculateFare(int distanceTenths, int discountPercent)
 {
     int fare = BASE_FARE_CENTAVOS;
     int discountedFare;
 
     if (distanceTenths > BASE_DISTANCE_KM * 10) {
-        /* Every tenth of a km beyond the first 4 km costs 20 centavos. */
         fare += (distanceTenths - BASE_DISTANCE_KM * 10)
                 * (PER_KM_CENTAVOS / 10);
     }
@@ -173,23 +314,19 @@ int calculateFare(int distanceTenths, int discountPercent)
     return roundFare(discountedFare);
 }
 
-/* Writes an amount in pesos into text from a value stored as centavos. */
 void formatPesos(char text[], int size, int centavos)
 {
     snprintf(text, size, "PHP %d.%02d", centavos / 100, centavos % 100);
 }
 
-/* Prints a number of dashes. */
 void printDashes(int count)
 {
     int i;
-
     for (i = 0; i < count; i++) {
         putchar('-');
     }
 }
 
-/* Prints the top, middle or bottom border of a boxed screen. */
 void printRule(void)
 {
     putchar('+');
@@ -197,29 +334,29 @@ void printRule(void)
     printf("+\n");
 }
 
-/* Prints a title centered inside a boxed screen. */
 void printCentered(const char text[])
 {
     int length = (int)strlen(text);
     int left = (BOX_INNER - length) / 2;
     int right = BOX_INNER - length - left;
 
-    printf("|%*s%s%*s|\n", left, "", text, right, "");
+    if (left < 0) {
+        printf("| %s |\n", text);
+    } else {
+        printf("|%*s%s%*s|\n", left, "", text, right, "");
+    }
 }
 
-/* Prints one line of text inside a boxed screen. */
 void printLine(const char text[])
 {
-    printf("| %-49s |\n", text);
+    printf("| %-49.49s |\n", text);
 }
 
-/* Prints one labeled row of the receipt. */
 void printRow(const char label[], const char value[])
 {
-    printf("| %-14s : %-32s |\n", label, value);
+    printf("| %-14.14s : %-32.32s |\n", label, value);
 }
 
-/* Prints a border for the fare matrix table. */
 void printMatrixRule(void)
 {
     putchar('+');
@@ -231,7 +368,6 @@ void printMatrixRule(void)
     printf("+\n");
 }
 
-/* Shows the repeating menu and its five available choices. */
 void showMenu(void)
 {
     printf("\n");
@@ -246,46 +382,46 @@ void showMenu(void)
     printRule();
 }
 
-/* Lists the routes with numbers so the passenger can choose one. */
 void listRoutes(void)
 {
     int i;
 
-    printf("\nRoutes:\n");
+    printf("\nAVAILABLE ROUTES:\n");
     for (i = 0; i < ROUTE_COUNT; i++) {
-        printf("%d. %s (%s)\n", i + 1, ROUTES[i].name, ROUTES[i].direction);
+        printf("%2d. %-29s | %s | %s\n", i + 1, ROUTES[i].name,
+               ROUTES[i].category, ROUTES[i].direction);
     }
 }
 
-/* Lists the stops of a route from one stop number to another. */
 void listStops(const Route *route, int firstNumber, int lastNumber)
 {
     int number;
 
     for (number = firstNumber; number <= lastNumber; number++) {
-        printf("%2d. %s\n", number, route->stops[number - 1].name);
+        const Stop *stop = &route->stops[number - 1];
+        printf("%2d. %-43s %3d.%d km\n", number, stop->name,
+               stop->kmTenths / 10, stop->kmTenths % 10);
     }
 }
 
-/* Shows every route with its stops and their distances from the start. */
 void showRoutes(void)
 {
     int i;
     int s;
-    char title[64]; /* This array holds a title for a fixed-width line. */
-    char stopLine[64];
 
     for (i = 0; i < ROUTE_COUNT; i++) {
-        snprintf(title, sizeof(title), "%s (%s)",
-                 ROUTES[i].name, ROUTES[i].direction);
         printf("\n");
         printRule();
-        printCentered(title);
+        printCentered(ROUTES[i].name);
+        printLine(ROUTES[i].category);
+        printLine(ROUTES[i].direction);
         printRule();
+
         for (s = 0; s < ROUTES[i].stopCount; s++) {
             const Stop *stop = &ROUTES[i].stops[s];
+            char stopLine[96];
 
-            snprintf(stopLine, sizeof(stopLine), "%2d. %-31s %3d.%d km",
+            snprintf(stopLine, sizeof(stopLine), "%2d. %-35.35s %3d.%d km",
                      s + 1, stop->name, stop->kmTenths / 10,
                      stop->kmTenths % 10);
             printLine(stopLine);
@@ -294,7 +430,6 @@ void showRoutes(void)
     }
 }
 
-/* Prints a boxed receipt using pointers to the route and the passenger. */
 void showReceipt(const Route *route, int boardIndex, int dropIndex,
                  const Passenger *passenger)
 {
@@ -302,7 +437,7 @@ void showReceipt(const Route *route, int boardIndex, int dropIndex,
                        - route->stops[boardIndex].kmTenths;
     int regularFare = calculateFare(distanceTenths, 0);
     int totalFare = calculateFare(distanceTenths, passenger->discountPercent);
-    char text[48]; /* This array holds a value for a fixed-width line. */
+    char text[48];
 
     printf("\n");
     printRule();
@@ -325,11 +460,10 @@ void showReceipt(const Route *route, int boardIndex, int dropIndex,
     printRule();
 }
 
-/* Shows fares for trips from one through ten whole kilometers. */
 void showFareMatrix(void)
 {
     int kilometer;
-    char distanceText[16]; /* These arrays hold text for fixed-width table cells. */
+    char distanceText[16];
     char regularFareText[32];
     char discountedFareText[32];
 
@@ -340,6 +474,7 @@ void showFareMatrix(void)
     printf("|%-13s|%-18s|%-18s|\n",
            " Distance", " Regular fare", " Discounted");
     printMatrixRule();
+
     for (kilometer = 1; kilometer <= 10; kilometer++) {
         int regularFare = calculateFare(kilometer * 10, 0);
         int discountedFare = calculateFare(kilometer * 10, DISCOUNT_PERCENT);
@@ -357,7 +492,6 @@ void showFareMatrix(void)
     printMatrixRule();
 }
 
-/* Explains which passengers receive a discount. */
 void showDiscountInformation(void)
 {
     char text[64];
@@ -380,7 +514,6 @@ void showDiscountInformation(void)
     printRule();
 }
 
-/* Runs the menu until Exit is chosen or the input stream ends. */
 int main(void)
 {
     int choice;
@@ -404,7 +537,6 @@ int main(void)
                              &routeChoice)) {
                 break;
             }
-            /* This pointer selects the route record from the array. */
             route = &ROUTES[routeChoice - 1];
 
             printf("\nBoarding stops on %s:\n", route->name);
@@ -430,9 +562,7 @@ int main(void)
                              1, PASSENGER_COUNT, &passengerChoice)) {
                 break;
             }
-            /* This pointer selects the passenger record from the array. */
             passenger = &PASSENGERS[passengerChoice - 1];
-
             showReceipt(route, boardNumber - 1, dropNumber - 1, passenger);
         } else if (choice == 2) {
             showRoutes();

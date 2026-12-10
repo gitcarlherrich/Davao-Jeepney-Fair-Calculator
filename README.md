@@ -1,159 +1,223 @@
-Davao City Jeepney Fare Calculator
+# DavaoJeep – Davao City Jeepney Fare Calculator and Route Guide
 
-Final project for CMSC 18, S.Y. 2026-2027, University of the Philippines Mindanao.
+## 1. Project Title
 
-Authors
-Sara Belga
-Crystal Shane Cantero
-Carl Cuyos
-Viberly Angel Machon
-Ian Reinz Payosing
-Carl Herrich Saplan
+DavaoJeep: A Davao City Jeepney Fare Calculator and Route Guide
 
-Description
+## 2. Project Description
 
-This is a C program that computes the fare for a traditional jeepney ride on the Southern to Central Davao routes. The passenger chooses a route, a boarding stop and a drop-off stop, then a passenger type. The program shows a receipt with the route, the stops, the distance ridden, the passenger type and the fare.
+DavaoJeep is a console-based application developed using the C programming language. It aims to help users calculate estimated jeepney fares and explore available jeepney routes and their corresponding stopovers within Davao City.
 
-A passenger does not have to ride the whole route. For example, a passenger on the Mintal - Roxas jeepney may board at Catalunan Pequeno, and the fare is computed only for the distance from Catalunan Pequeno to the drop-off stop.
+The program allows users to select a route, choose their origin and destination stops, identify their passenger type, and calculate the corresponding fare. It also provides information about applicable passenger discounts and fare computation rules.
 
-Modern jeepneys are not covered. Only the traditional jeepney fare is used.
+DavaoJeep is designed to provide a simple and accessible way for users to understand jeepney routes and estimate their transportation expenses.
 
-Features
+## 3. Objectives
 
-Compute a fare (route, boarding stop, drop-off stop, passenger type)
-View routes and stops, with each stop's distance from the start of the route
-Fare matrix for 1 to 10 km
-Discount information
-Exit
+The project aims to:
 
-The program checks every input. It rejects letters, numbers out of range and input that is too long, and it asks again.
+- Develop a console-based jeepney fare calculator using the C programming language.
+- Provide a list of selected jeepney routes within Davao City.
+- Display the stopovers available along each route.
+- Calculate estimated fares based on the selected travel distance.
+- Apply applicable fare discounts for students, senior citizens, and persons with disabilities (PWD).
+- Provide users with basic information about jeepney fares and routes.
 
-Fare Rules
+## 4. Features
 
-Item	Rule
-Minimum fare	PHP 14.00 for the first 4 km
-Succeeding distance	PHP 2.00 per km after the first 4 km
-Distance	Exact distance between the two stops, not rounded to whole km (for example, 2.6 km is 2.6 km)
-Discount	20% for students, senior citizens and PWDs
-Rounding	Every fare is rounded up to the next 25 centavos (for example, PHP 11.20 becomes PHP 11.25)
+DavaoJeep includes the following features:
 
-How the fare is computed:
+### 4.1 Fare Calculator
+Allows users to select a jeepney route, choose their starting and destination stops, and calculate the estimated fare.
 
-if distance <= 4 km:   fare = 14.00
-otherwise:             fare = 14.00 + 2.00 x (distance - 4)
+### 4.2 Available Routes
+Displays the available jeepney routes, their route categories, and travel directions.
 
-discounted fare = fare x 0.80
-final fare      = fare rounded up to the next 25 centavos
+### 4.3 Route Stopovers
+Shows the stopovers associated with each selected route.
 
-Routes and Stops
+### 4.4 Fare Matrix
+Displays the fare computation rules used by the application.
 
-Distances are measured from the first stop of each route.
+### 4.5 Passenger Discounts
+Provides discounted fares for eligible passenger categories, including students, senior citizens, and PWD passengers.
 
-Toril - Roxas (Southern to Central)
-No.	Stop	Distance
-1	Toril	0.0 km
-2	Ulas	7.4 km
-3	Bangkal	9.0 km
-4	Matina Crossing	10.9 km
-5	SM City Davao / Ecoland	13.9 km
-6	Bolton Bridge	14.7 km
-7	Felcris Centrale	15.6 km
-8	Quezon Boulevard	17.0 km
-9	Claveria / C.M. Recto Avenue	20.3 km
-10	Roxas Avenue	20.6 km
+### 4.6 Fare Receipt
+Displays a summary of the selected route, origin, destination, travel distance, passenger type, discount, and calculated fare.
 
-Roxas - Toril (Central to Southern)
-No.	Stop	Distance
-1	Roxas Avenue	0.0 km
-2	Ponciano (C. Bangoy) Street	1.0 km
-3	Elpidio Quirino Avenue	2.3 km
-4	Bankerohan (Quirino Extension)	3.8 km
-5	Generoso (Bankerohan) Bridge	4.2 km
-6	Matina Crossing	6.3 km
-7	Bangkal	8.2 km
-8	Ulas	9.8 km
-9	Toril	17.3 km
+## 5. Available Route Categories
 
-Mintal - Roxas (Southern to Central)
-No.	Stop	Distance
-1	Mintal	0.0 km
-2	Catalunan Pequeno	4.8 km
-3	Ulas	7.4 km
-4	Bangkal	9.0 km
-5	Matina Crossing	10.9 km
-6	SM City Davao / Ecoland	13.9 km
-7	Bolton Bridge	14.7 km
-8	Felcris Centrale	15.6 km
-9	Quezon Boulevard	17.0 km
-10	Roxas Avenue	18.8 km
+The application organizes its selected routes into five geographical categories.
 
-Roxas - Mintal (Central to Southern)
-No.	Stop	Distance
-1	Roxas Avenue	0.0 km
-2	Ponciano Street	1.0 km
-3	Quirino Avenue	2.3 km
-4	Quirino Extension / Bankerohan	3.8 km
-5	Bankerohan Bridge	4.2 km
-6	Matina Crossing	6.3 km
-7	Bangkal	8.2 km
-8	Ulas	9.8 km
-9	Catalunan Pequeno	12.4 km
-10	Mintal	17.2 km
+### 5.1 Southern-Central
 
-Notes on the routes
+| No. | Route | Direction |
+|---|---|---|
+| 1 | Toril - Roxas | Southern to Central |
+| 2 | Roxas - Toril | Central to Southern |
+| 3 | Mintal - Roxas | Southern to Central |
+| 4 | Roxas - Mintal | Central to Southern |
+| 5 | Toril - Ecoland | Southern to Central |
+| 6 | Ecoland - Toril | Central to Southern |
+| 7 | Matina Crossing - Agdao | Southern to Central |
+| 8 | Agdao - Matina Crossing | Central to Southern |
 
-The two directions of a route have different total distances (for example, Toril - Roxas is 20.6 km but Roxas - Toril is 17.3 km). The jeepneys follow different roads in each direction, so each direction is stored as its own route.
-Toril - Roxas passes Claveria / C.M. Recto Avenue before Roxas Avenue, while Mintal - Roxas goes from Quezon Boulevard to Roxas Avenue directly. This is why Roxas Avenue is at 20.6 km on one route and 18.8 km on the other.
+### 5.2 Central-Northern
 
-Sources
+| No. | Route | Direction |
+|---|---|---|
+| 9 | Claveria - Sasa | Central to Northern |
+| 10 | Sasa - Claveria | Northern to Central |
+| 11 | Buhangin - Bankerohan | Northern to Central |
+| 12 | Bankerohan - Buhangin | Central to Northern |
+| 13 | Panacan - Claveria | Northern to Central |
+| 14 | Claveria - Panacan | Central to Northern |
 
-Routes, stops and distances: The routes, stops and distances between stops were measured by a member of our group using Google Maps on [DATE MEASURED].
-Fare rates: The PHP 14.00 minimum fare for the first 4 km and the PHP 2.00 per succeeding km for traditional jeepneys, and the 20% discount, follow the LTFRB-Davao fare adjustment for traditional jeepneys, which took effect in September 2026.
-SunStar Davao, "Rising fuel costs force fare hikes across Davao Region": https://www.sunstar.com.ph/davao/rising-fuel-costs-force-fare-hikes-across-davao-region
-(https://www.sunstar.com.ph/davao/rising-fuel-costs-force-fare-hikes-across-davao-region)
+### 5.3 Western-Central
 
-How to Compile and Run
+| No. | Route | Direction |
+|---|---|---|
+| 15 | Calinan - Roxas | Western to Central |
+| 16 | Roxas - Calinan | Central to Western |
 
-You need a C compiler such as GCC.
+### 5.4 Eastern-Central
 
-gcc fare.c -o fare
+| No. | Route | Direction |
+|---|---|---|
+| 17 | Bankerohan - Agdao | Central to Eastern |
+| 18 | Agdao - Bankerohan | Eastern to Central |
+| 19 | Maa - Bankerohan | Eastern to Central |
+| 20 | Bankerohan - Maa | Central to Eastern |
+| 21 | Maa - Agdao | Eastern to Central |
+| 22 | Agdao - Maa | Central to Eastern |
+| 23 | Matina Pangi - Roxas | Eastern to Central |
+| 24 | Roxas - Matina Pangi | Central to Eastern |
+
+### 5.5 Northern-Southern
+
+| No. | Route | Direction |
+|---|---|---|
+| 25 | Panacan - SM City Davao | Northern to Southern |
+| 26 | SM City Davao - Panacan | Southern to Northern |
+
+*Note: The routes listed represent the routes included in the project's current implementation.*
+
+## 6. Fare Computation and Discount Rules
+
+The application uses the following fare computation settings:
+
+| Fare Component | Amount |
+|---|---:|
+| Minimum fare | ₱14.00 |
+| Base distance | First 4 km |
+| Additional fare | ₱2.00 per succeeding kilometer |
+| Fare rounding | Rounded up to the nearest ₱0.25 |
+
+### 6.1 Fare Computation
+
+The estimated fare is calculated based on the selected travel distance.
+
+**Basic formula:**
+
+For distances of 4 kilometers or less:
+
+Fare = ₱14.00
+
+For distances greater than 4 kilometers:
+
+Fare = ₱14.00 + (Succeeding kilometers × ₱2.00)
+
+The calculated fare is then rounded up to the nearest ₱0.25.
+
+### 6.2 Passenger Discounts
+
+The application includes the following passenger discount rates:
+
+| Passenger Type | Discount |
+|---|---:|
+| Regular | No discount |
+| Student | 20% |
+| Senior Citizen | 20% |
+| PWD | 20% |
+
+Discounts are applied to the computed fare for eligible passengers.
+
+## 7. Technologies Used
+
+The project uses the following technologies and development tools:
+
+- C Programming Language – Used to develop the application's main functionality and fare computation logic.
+- GCC (GNU Compiler Collection) – Used to compile the C source code.
+- Visual Studio Code – Used as the source code editor.
+- Ubuntu on Windows Subsystem for Linux (WSL) – Used as the development and execution environment.
+- **Git and GitHub** – Used for source code version control and project collaboration.
+
+## 8. How to Compile and Run
+
+### Prerequisites
+
+Before running the application, make sure the following are installed:
+
+- GCC compiler
+- Ubuntu through WSL
+- Git (optional, for cloning the repository)
+
+### Step 1. Clone the Repository
+
+```bash
+git clone https://github.com/gitcarlherrich/Davao-Jeepney-Fair-Calculator.git
+```
+
+### Step 2. Navigate to the Project Directory
+
+```bash
+cd Davao-Jeepney-Fair-Calculator
+```
+
+### Step 3. Compile the Program
+
+```bash
+gcc fare.c -o fare -Wall -Wextra -std=c11
+```
+
+### Step 4. Run the Program
+
+```bash
 ./fare
+```
 
-On Windows, run fare.exe instead of ./fare.
+## 9. Project Structure
 
-Sample Session
+The project currently uses the following main files:
 
-Student riding the Mintal - Roxas jeepney from Catalunan Pequeno to Roxas Avenue:
+```text
+Davao-Jeepney-Fair-Calculator/
+│
+├── fare.c
+└── README.md
+```
 
-+---------------------------------------------------+
-|                   FARE RECEIPT                    |
-+---------------------------------------------------+
-| Route          : Mintal - Roxas                   |
-| Direction      : Southern to Central              |
-| Boarding stop  : Catalunan Pequeno                |
-| Drop-off stop  : Roxas Avenue                     |
-| Distance       : 14.0 km                          |
-| Passenger type : Student                          |
-| Regular fare   : PHP 34.00                        |
-| Discount       : 20%                              |
-| TOTAL FARE     : PHP 27.25                        |
-+---------------------------------------------------+
+- fare.c – Contains the main C source code, including the menu, route information, stopovers, fare computation, and passenger discount logic.
+- README.md – Contains the project's description, objectives, features, route categories, fare rules, technologies, and execution instructions.
 
-Test Cases
-Route	Boarding stop	Drop-off stop	Distance	Regular fare	Discounted fare
-Mintal - Roxas	Catalunan Pequeno	Ulas	2.6 km	PHP 14.00	PHP 11.25
-Mintal - Roxas	Mintal	Catalunan Pequeno	4.8 km	PHP 15.75	PHP 12.50
-Toril - Roxas	Toril	Ulas	7.4 km	PHP 21.00	PHP 16.75
-Mintal - Roxas	Catalunan Pequeno	Roxas Avenue	14.0 km	PHP 34.00	PHP 27.25
-Roxas - Toril	Roxas Avenue	Toril	17.3 km	PHP 40.75	PHP 32.50
-Mintal - Roxas	Mintal	Roxas Avenue	18.8 km	PHP 43.75	PHP 35.00
-Toril - Roxas	Toril	Roxas Avenue	20.6 km	PHP 47.25	PHP 38.00
+## 10. Developers / Authors
 
+DavaoJeep – Davao City Jeepney Fare Calculator and Route Guide
 
-Assumptions and Limitations
-Only traditional jeepneys are supported.
-Passenger types are Regular, Student, Senior citizen and PWD. The last three get the same 20% discount.
-A passenger can only ride forward along a route, so the drop-off stop must come after the boarding stop.
-Distances are measured by our group on Google Maps and may differ slightly from the actual road distance.
-"Catalunan Pequeno" is written without the letter "n with tilde" so that it prints correctly in the Windows terminal.
-Fare rates follow the LTFRB rates at the time of writing and may change if LTFRB issues a new fare matrix.
+Developers:
+- Sara Belga
+- Crystal Cantero
+- Carl Cuyos
+- Viberly Angel Machon
+- Ian Reinz Payosing
+- Carl Heinrrich Saplan
+
+CMSC 18 – Introduction to Computer Science
+
+2026–2027
+
+University of the Philippines Mindanao
+
+---
+
+*DavaoJeep is an academic project developed for educational purposes. Route information and fare estimates should be verified against current official transportation information before being used for actual travel.*
