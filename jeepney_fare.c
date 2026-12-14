@@ -1,816 +1,580 @@
-
+/*
+ * Davao City Jeepney Fare Calculator
+ * Route guide and fare calculator for selected Davao City jeepney corridors.
+ *
+ * The passenger selects a route, boarding stop, drop-off stop, and
+ * passenger type. The fare is based on the distance actually travelled.
+ */
 
 #include <stdio.h>
-#include <stdlib.h>     /* exit, atoi */
-#include <string.h>     /* strlen, strcmp */
-#include <ctype.h>      /* isdigit, isspace */
+#include <string.h>
+#include <stdlib.h>
 
+#define BASE_FARE_CENTAVOS 1400
+#define BASE_DISTANCE_KM 4
+#define PER_KM_CENTAVOS 200
+#define DISCOUNT_PERCENT 20
+#define ROUNDING_CENTAVOS 25
+#define BOX_INNER 51
+#define MAX_STOPS 12
+#define PASSENGER_COUNT 4
 
-#define BASE_FARE_CENTAVOS      1400   /* PHP 14.00 covers the first 4 km   */
-#define BASE_DISTANCE_KM        4      /* kilometers covered by base fare   */
-#define PER_KM_CENTAVOS         200    /* PHP 2.00 per succeeding kilometer */
-#define DISCOUNT_PERCENT        20     /* student / senior / PWD discount   */
+typedef struct {
+    char name[24];
+    int discountPercent;
+} Passenger;
 
+typedef struct {
+    char name[48];
+    int kmTenths;
+} Stop;
 
-#define ROUNDING_STEP_CENTAVOS  100    /* fares rounded to nearest PHP 1.00 */
+typedef struct {
+    char name[32];
+    char category[32];
+    char direction[32];
+    int stopCount;
+    Stop stops[MAX_STOPS];
+} Route;
 
-
-#define POLICY_ROUND_UP         1      /* 7.1 km is charged as 8 km   */
-#define POLICY_ROUND_NEAREST    2      /* 7.4 km is charged as 7 km   */
-#define DEFAULT_PARTIAL_KM_POLICY  POLICY_ROUND_UP
-
-
-#define INPUT_SIZE       64     /* longest line we store from the keyboard */
-#define BOX_TEXT_WIDTH   52     /* characters of text inside each box line */
-#define MAX_NAME_LENGTH  40     /* longest stop / route name               */
-#define MAX_ROUTE_STOPS  12     /* most stops one route direction can hold */
-
-
-
-enum PassengerType {
-    PASSENGER_REGULAR,
-    PASSENGER_STUDENT,
-    PASSENGER_SENIOR,
-    PASSENGER_PWD
+const Passenger PASSENGERS[PASSENGER_COUNT] = {
+    {"Regular", 0},
+    {"Student", DISCOUNT_PERCENT},
+    {"Senior citizen", DISCOUNT_PERCENT},
+    {"PWD", DISCOUNT_PERCENT}
 };
 
-static const char passengerNames[4][20] = {
-    "Regular",
-    "Student",
-    "Senior citizen",
-    "PWD"
+/*
+ * Distances are cumulative distances from the first stop, stored in tenths
+ * of a kilometer. Each direction has its own stop sequence and distances.
+ */
+const Route ROUTES[] = {
+    /* 1. Southern <-> Central Davao */
+    {"Toril - Roxas", "Southern-Central", "Southern to Central", 10, {
+        {"Toril", 0}, {"Ulas", 74}, {"Bangkal", 90},
+        {"Matina Crossing", 109}, {"SM City Davao / Ecoland", 139},
+        {"Bolton Bridge", 147}, {"Felcris Centrale", 156},
+        {"Quezon Boulevard", 170}, {"Claveria / C.M. Recto Avenue", 203},
+        {"Roxas Avenue", 206}
+    }},
+    {"Roxas - Toril", "Southern-Central", "Central to Southern", 9, {
+        {"Roxas Avenue", 0}, {"Ponciano (C. Bangoy) Street", 10},
+        {"Elpidio Quirino Avenue", 23},
+        {"Bankerohan (Quirino Extension)", 38},
+        {"Generoso (Bankerohan) Bridge", 42}, {"Matina Crossing", 63},
+        {"Bangkal", 82}, {"Ulas", 98}, {"Toril", 173}
+    }},
+    {"Mintal - Roxas", "Southern-Central", "Southern to Central", 10, {
+        {"Mintal", 0}, {"Catalunan Pequeno", 48}, {"Ulas", 74},
+        {"Bangkal", 90}, {"Matina Crossing", 109},
+        {"SM City Davao / Ecoland", 139}, {"Bolton Bridge", 147},
+        {"Felcris Centrale", 156}, {"Quezon Boulevard", 170},
+        {"Roxas Avenue", 188}
+    }},
+    {"Roxas - Mintal", "Southern-Central", "Central to Southern", 10, {
+        {"Roxas Avenue", 0}, {"Ponciano (C. Bangoy) Street", 10},
+        {"Elpidio Quirino Avenue", 23},
+        {"Quirino Extension / Bankerohan", 38},
+        {"Bankerohan Bridge", 42}, {"Matina Crossing", 63},
+        {"Bangkal", 82}, {"Ulas", 98}, {"Catalunan Pequeno", 124},
+        {"Mintal", 172}
+    }},
+    {"Toril - Ecoland", "Southern-Central", "Southern to Central", 5, {
+        {"Toril", 0}, {"Ulas", 76}, {"Bangkal", 79},
+        {"Matina Crossing", 107}, {"SM City Davao / Ecoland", 149}
+    }},
+    {"Ecoland - Toril", "Southern-Central", "Central to Southern", 5, {
+        {"SM City Davao / Ecoland", 0}, {"Matina Crossing", 37},
+        {"Bangkal", 82}, {"Ulas", 98}, {"Toril", 190}
+    }},
+    {"Matina Crossing - Agdao", "Southern-Central", "Southern to Central", 6, {
+        {"Matina Crossing", 0}, {"MacArthur Highway", 5},
+        {"Pichon Street / Magallanes", 46},
+        {"Claveria / C.M. Recto Avenue", 54},
+        {"R. Magsaysay Avenue", 67}, {"Agdao Public Market", 83}
+    }},
+    {"Agdao - Matina Crossing", "Southern-Central", "Central to Southern", 6, {
+        {"Agdao Public Market", 0}, {"R. Magsaysay Avenue", 18},
+        {"San Pedro Street", 30}, {"Quezon Boulevard", 39},
+        {"Pichon Street / Magallanes", 43}, {"Matina Crossing", 97}
+    }},
+
+    /* 2. Central <-> Northern Davao */
+    {"Claveria - Sasa", "Central-Northern", "Central to Northern", 11, {
+        {"Claveria (C.M. Recto Avenue)", 0}, {"J.P. Laurel Avenue", 12},
+        {"Bajada", 21}, {"Gaisano Mall of Davao (G-Mall Bajada)", 26},
+        {"Abreeza Mall", 39}, {"SSS Bajada (J.P. Laurel Avenue)", 45},
+        {"Robinsons Cybergate / DCWD area", 51}, {"SM Lanang", 68},
+        {"Damosa (Lanang)", 76},
+        {"Pampanga / Crossing Airport (Maharlika Highway)", 98},
+        {"Sasa", 153}
+    }},
+    {"Sasa - Claveria", "Central-Northern", "Northern to Central", 9, {
+        {"Sasa", 0}, {"Azuela Cove area", 42}, {"R. Castillo Street", 58},
+        {"Agdao Flyover", 74}, {"Leon Garcia Street", 81},
+        {"Magsaysay Park", 85}, {"Quezon Boulevard", 105},
+        {"Rizal Street", 128}, {"Claveria (C.M. Recto Avenue)", 135}
+    }},
+    {"Buhangin - Bankerohan", "Central-Northern", "Northern to Central", 9, {
+        {"Buhangin", 0}, {"Buhangin Road", 12}, {"Dacudao Avenue", 31},
+        {"Vinzon Street / Cabaguio Avenue", 38},
+        {"Agdao Flyover / Leon Garcia Street", 52},
+        {"F. Bangoy Street / Lapu-Lapu Street", 61},
+        {"Gempesaw Street / Sta. Ana Avenue", 69},
+        {"R. Magsaysay Avenue", 75}, {"Bankerohan", 95}
+    }},
+    {"Bankerohan - Buhangin", "Central-Northern", "Central to Northern", 9, {
+        {"Bankerohan", 0}, {"R. Magsaysay Avenue", 23},
+        {"Sta. Ana Avenue / Gempesaw Street", 29},
+        {"F. Bangoy Street / Lapu-Lapu Street", 37},
+        {"Leon Garcia Street / Agdao Flyover", 46},
+        {"Cabaguio Avenue / Vinzon Street", 60},
+        {"Dacudao Avenue", 67}, {"Buhangin Road", 86},
+        {"Buhangin", 98}
+    }},
+    {"Panacan - Claveria", "Central-Northern", "Northern to Central", 9, {
+        {"Panacan", 0}, {"Sasa", 35}, {"J.P. Laurel Avenue", 96},
+        {"Cabaguio Avenue", 111},
+        {"Agdao Flyover / Leon Garcia Street", 134},
+        {"Leon Garcia Street", 145},
+        {"Guerrero Street / Aurora Quezon Street", 157},
+        {"Roxas Avenue", 174}, {"Claveria / C.M. Recto Avenue", 186}
+    }},
+    {"Claveria - Panacan", "Central-Northern", "Central to Northern", 9, {
+        {"Claveria / C.M. Recto Avenue", 0}, {"Roxas Avenue", 12},
+        {"Aurora Quezon Street / Guerrero Street", 29},
+        {"R. Magsaysay Avenue", 41},
+        {"Leon Garcia Street / Agdao Flyover", 52},
+        {"Cabaguio Avenue", 75}, {"J.P. Laurel Avenue", 90},
+        {"Sasa", 151}, {"Panacan", 189}
+    }},
+
+    /* 3. Western <-> Central Davao */
+    {"Calinan - Roxas", "Western-Central", "Western to Central", 12, {
+        {"Calinan", 0}, {"Tugbok", 78}, {"Mintal", 132},
+        {"Catalunan Pequeno", 180}, {"Ulas", 206}, {"Bangkal", 222},
+        {"Matina Crossing", 250},
+        {"Quimpo Boulevard / SM City Davao Ecoland", 288},
+        {"Bolton Bridge", 316}, {"Felcris Centrale", 323},
+        {"Quezon Boulevard", 348}, {"Roxas Avenue", 377}
+    }},
+    {"Roxas - Calinan", "Western-Central", "Central to Western", 12, {
+        {"Roxas Avenue", 0}, {"Ponciano / C. Bangoy Street", 10},
+        {"Quirino Avenue", 23}, {"Quirino Extension / Bankerohan", 38},
+        {"Bankerohan Bridge", 42}, {"Matina Crossing", 83},
+        {"Bangkal", 111}, {"Ulas", 127}, {"Catalunan Pequeno", 153},
+        {"Mintal", 201}, {"Tugbok", 255}, {"Calinan", 385}
+    }},
+
+    /* 4. Eastern <-> Central Davao */
+    {"Bankerohan - Agdao", "Eastern-Central", "Central to Eastern", 10, {
+        {"Bankerohan", 0}, {"Magallanes Street (Pichon Street)", 8},
+        {"Ramon Magsaysay Avenue", 22}, {"J.P. Laurel Avenue", 31},
+        {"Guzman Street", 40}, {"F. Bangoy Street", 46},
+        {"Monteverde Street", 53}, {"Sobrecarey Street", 59},
+        {"Leon Garcia Street", 64}, {"Agdao Public Market", 71}
+    }},
+    {"Agdao - Bankerohan", "Eastern-Central", "Eastern to Central", 6, {
+        {"Agdao Public Market", 0}, {"Leon Garcia Street", 8},
+        {"Aurora Quezon Street", 25}, {"Quezon Boulevard", 34},
+        {"San Pedro Street", 41}, {"Bankerohan", 52}
+    }},
+    {"Maa - Bankerohan", "Eastern-Central", "Eastern to Central", 5, {
+        {"Maa Crossing", 0}, {"Maa Road", 25},
+        {"S&R / NCCC Mall Maa", 55}, {"Bankerohan Bridge", 71},
+        {"Bankerohan", 78}
+    }},
+    {"Bankerohan - Maa", "Eastern-Central", "Central to Eastern", 5, {
+        {"Bankerohan", 0}, {"Bankerohan Bridge", 7},
+        {"S&R / NCCC Mall Maa", 17}, {"Maa Road", 30},
+        {"Maa Crossing", 44}
+    }},
+    {"Maa - Agdao", "Eastern-Central", "Eastern to Central", 8, {
+        {"Maa Crossing / Magtuod", 0}, {"S&R / NCCC Mall Maa", 18},
+        {"Quirino Avenue", 34}, {"Pichon Street / Magallanes", 42},
+        {"Claveria / C.M. Recto Avenue", 51},
+        {"R. Magsaysay Avenue", 62},
+        {"Sta. Ana Avenue / Lapu-Lapu Street", 72},
+        {"Agdao Flyover / Agdao Market", 83}
+    }},
+    {"Agdao - Maa", "Eastern-Central", "Central to Eastern", 10, {
+        {"Agdao Market / Agdao Flyover", 0},
+        {"Lapu-Lapu Street / Sta. Ana Avenue", 11},
+        {"R. Magsaysay Avenue", 21}, {"Ponciano / Bangoy Street", 30},
+        {"Rizal Street", 34}, {"Pelayo Street", 38},
+        {"San Pedro Street", 41}, {"Quirino Avenue", 49},
+        {"NCCC Mall Maa / S&R", 66}, {"Maa Crossing / Magtuod", 85}
+    }},
+    {"Matina Pangi - Roxas", "Eastern-Central", "Eastern to Central", 10, {
+        {"Matina Pangi", 0}, {"CenterPoint Plaza", 25},
+        {"Matina Crossing / MacArthur Highway", 31},
+        {"Bankerohan", 67},
+        {"Quirino Avenue / Gaisano Mall Bajada", 92},
+        {"Sta. Ana Avenue / Guerrero Street", 111},
+        {"R. Magsaysay Avenue / Uyanguren", 115},
+        {"Magsaysay Park", 118},
+        {"Quezon Boulevard / San Pedro Street", 138},
+        {"Roxas Avenue", 149}
+    }},
+    {"Roxas - Matina Pangi", "Eastern-Central", "Central to Eastern", 8, {
+        {"Roxas Avenue", 0},
+        {"San Pedro Street / Quezon Boulevard", 11},
+        {"Magsaysay Park", 29},
+        {"Sta. Ana Avenue / Gaisano Mall Bajada", 55},
+        {"Quirino Avenue", 80},
+        {"McArthur Highway / Matina Crossing", 116},
+        {"CenterPoint Plaza", 122}, {"Matina Pangi", 147}
+    }},
+
+    /* 5. Northern <-> Southern Davao */
+    {"Panacan - SM City Davao", "Northern-Southern", "Northern to Southern", 12, {
+        {"Panacan", 0}, {"Sasa / Sasa Wharf", 38}, {"SM Lanang", 89},
+        {"Damosa / Lanang", 95}, {"Robinsons Cybergate / DCWD", 105},
+        {"Abreeza Mall", 116}, {"Victoria Plaza", 121},
+        {"Gaisano Mall Bajada", 134}, {"Acacia / Ponciano Street", 145},
+        {"Roxas Avenue / Claveria", 156}, {"Quezon Boulevard", 165},
+        {"SM City Davao / Ecoland", 248}
+    }},
+    {"SM City Davao - Panacan", "Northern-Southern", "Southern to Northern", 12, {
+        {"SM City Davao / Ecoland", 0}, {"Quezon Boulevard", 61},
+        {"Claveria / C.M. Recto Avenue", 73}, {"Ponciano Street", 81},
+        {"Gaisano Mall Bajada", 96}, {"Victoria Plaza", 109},
+        {"Abreeza Mall", 114}, {"Robinsons Cybergate / DCWD", 125},
+        {"Damosa / Lanang", 135}, {"SM Lanang", 141},
+        {"Sasa Wharf / Sasa Pier", 192}, {"Panacan", 230}
+    }}
 };
 
+#define ROUTE_COUNT ((int)(sizeof ROUTES / sizeof ROUTES[0]))
 
-enum StopType {
-    STOP_TERMINAL,
-    STOP_LANDMARK,
-    STOP_ROAD
-};
-
-
-struct Stop {
-    char name[MAX_NAME_LENGTH];
-    enum StopType type;
-};
-
-
-struct RouteStop {
-    int stopIndex;      /* position of the stop in the stops[] array */
-    int meters;         /* distance from the start of this route     */
-};
-
-struct Route {
-    char routeName[MAX_NAME_LENGTH];     /* example: Toril-Roxas        */
-    char direction[MAX_NAME_LENGTH];     /* example: Toril to Roxas...  */
-    int stopCount;                       /* how many stops are filled in */
-    struct RouteStop stops[MAX_ROUTE_STOPS];
-};
-
-struct FareResult {
-    int routeIndex;             /* which route in routes[]                 */
-    int originPos;              /* boarding position inside that route    */
-    int destinationPos;         /* destination position inside that route */
-    enum PassengerType passenger;
-    int distanceMeters;
-    int billedKm;
-    int regularFare;            /* centavos */
-    int finalFare;              /* centavos */
-};
-
-enum TripCheck {
-    TRIP_OK,
-    TRIP_SAME_STOP,
-    TRIP_WRONG_DIRECTION
-};
-
-#define STOP_COUNT   41
-#define ROUTE_COUNT  8
-
-
-static const struct Stop stops[STOP_COUNT] = {
-    /*  0 */ {"Toril", STOP_TERMINAL},
-    /*  1 */ {"Mintal", STOP_TERMINAL},
-    /*  2 */ {"Roxas Avenue", STOP_TERMINAL},
-    /*  3 */ {"Claveria", STOP_TERMINAL},
-    /*  4 */ {"Sasa", STOP_TERMINAL},
-    /*  5 */ {"Bankerohan", STOP_TERMINAL},
-    /*  6 */ {"Agdao Public Market", STOP_TERMINAL},
-    /*  7 */ {"Ulas", STOP_LANDMARK},
-    /*  8 */ {"Bangkal", STOP_LANDMARK},
-    /*  9 */ {"Matina Crossing", STOP_LANDMARK},
-    /* 10 */ {"SM City Davao (Ecoland)", STOP_LANDMARK},
-    /* 11 */ {"Bolton Bridge", STOP_LANDMARK},
-    /* 12 */ {"Felcris Centrale", STOP_LANDMARK},
-    /* 13 */ {"Generoso Bridge", STOP_LANDMARK},
-    /* 14 */ {"Catalunan Pequeno", STOP_LANDMARK},
-    /* 15 */ {"Bajada", STOP_LANDMARK},
-    /* 16 */ {"Gaisano Mall of Davao (Bajada)", STOP_LANDMARK},
-    /* 17 */ {"Abreeza Mall", STOP_LANDMARK},
-    /* 18 */ {"SSS Bajada", STOP_LANDMARK},
-    /* 19 */ {"Robinsons Cybergate (DCWD area)", STOP_LANDMARK},
-    /* 20 */ {"SM Lanang", STOP_LANDMARK},
-    /* 21 */ {"Damosa (Lanang)", STOP_LANDMARK},
-    /* 22 */ {"Crossing Airport", STOP_LANDMARK},
-    /* 23 */ {"Azuela Cove area", STOP_LANDMARK},
-    /* 24 */ {"Agdao Flyover", STOP_LANDMARK},
-    /* 25 */ {"Magsaysay Park", STOP_LANDMARK},
-    /* 26 */ {"Ponciano Street (C. Bangoy)", STOP_ROAD},
-    /* 27 */ {"Quirino Avenue", STOP_ROAD},
-    /* 28 */ {"Quezon Boulevard", STOP_ROAD},
-    /* 29 */ {"J.P. Laurel Avenue", STOP_ROAD},
-    /* 30 */ {"R. Castillo Street", STOP_ROAD},
-    /* 31 */ {"Leon Garcia Street", STOP_ROAD},
-    /* 32 */ {"Rizal Street", STOP_ROAD},
-    /* 33 */ {"Magallanes Street (Pichon)", STOP_ROAD},
-    /* 34 */ {"Ramon Magsaysay Avenue", STOP_ROAD},
-    /* 35 */ {"Guzman Street", STOP_ROAD},
-    /* 36 */ {"Sobrecary Street", STOP_ROAD},
-    /* 37 */ {"Monteverde Street", STOP_ROAD},
-    /* 38 */ {"F. Bangoy Street", STOP_ROAD},
-    /* 39 */ {"Aurora Quezon Street", STOP_ROAD},
-    /* 40 */ {"San Pedro Street", STOP_ROAD},
-};
-
-static const struct Route routes[ROUTE_COUNT] = {
-    {   /* route 1 */
-        "Toril-Roxas", "Toril to Roxas Avenue", 10,
-        {
-            { 0,      0},   /* Toril */
-            { 7,   7400},   /* Ulas */
-            { 8,   9000},   /* Bangkal */
-            { 9,  10900},   /* Matina Crossing */
-            {10,  13900},   /* SM City Davao (Ecoland) */
-            {11,  14700},   /* Bolton Bridge */
-            {12,  15600},   /* Felcris Centrale */
-            {28,  17000},   /* Quezon Boulevard */
-            { 3,  20300},   /* Claveria */
-            { 2,  20600},   /* Roxas Avenue */
-        }
-    },
-    {   /* route 2 */
-        "Toril-Roxas", "Roxas Avenue to Toril", 9,
-        {
-            { 2,      0},   /* Roxas Avenue */
-            {26,   1000},   /* Ponciano Street (C. Bangoy) */
-            {27,   2300},   /* Quirino Avenue */
-            { 5,   3800},   /* Bankerohan */
-            {13,   4200},   /* Generoso Bridge */
-            { 9,   6300},   /* Matina Crossing */
-            { 8,   8200},   /* Bangkal */
-            { 7,   9800},   /* Ulas */
-            { 0,  17300},   /* Toril */
-        }
-    },
-    {   /* route 3 */
-        "Mintal-Roxas", "Mintal to Roxas Avenue", 10,
-        {
-            { 1,      0},   /* Mintal */
-            {14,   4800},   /* Catalunan Pequeno */
-            { 7,   7400},   /* Ulas */
-            { 8,   9000},   /* Bangkal */
-            { 9,  10900},   /* Matina Crossing */
-            {10,  13900},   /* SM City Davao (Ecoland) */
-            {11,  14700},   /* Bolton Bridge */
-            {12,  15600},   /* Felcris Centrale */
-            {28,  17000},   /* Quezon Boulevard */
-            { 2,  18800},   /* Roxas Avenue */
-        }
-    },
-    {   /* route 4 */
-        "Mintal-Roxas", "Roxas Avenue to Mintal", 10,
-        {
-            { 2,      0},   /* Roxas Avenue */
-            {26,   1000},   /* Ponciano Street (C. Bangoy) */
-            {27,   2300},   /* Quirino Avenue */
-            { 5,   3800},   /* Bankerohan */
-            {13,   4200},   /* Generoso Bridge */
-            { 9,   6300},   /* Matina Crossing */
-            { 8,   8200},   /* Bangkal */
-            { 7,   9800},   /* Ulas */
-            {14,  12400},   /* Catalunan Pequeno */
-            { 1,  17200},   /* Mintal */
-        }
-    },
-    {   /* route 5 */
-        "Sasa via J.P. Laurel", "Claveria to Sasa", 11,
-        {
-            { 3,      0},   /* Claveria */
-            {29,   1200},   /* J.P. Laurel Avenue */
-            {15,   2100},   /* Bajada */
-            {16,   2600},   /* Gaisano Mall of Davao (Bajada) */
-            {17,   3900},   /* Abreeza Mall */
-            {18,   4500},   /* SSS Bajada */
-            {19,   5100},   /* Robinsons Cybergate (DCWD area) */
-            {20,   6800},   /* SM Lanang */
-            {21,   7600},   /* Damosa (Lanang) */
-            {22,   9800},   /* Crossing Airport */
-            { 4,  15300},   /* Sasa */
-        }
-    },
-    {   /* route 6 */
-        "Sasa via R. Castillo", "Sasa to Claveria", 9,
-        {
-            { 4,      0},   /* Sasa */
-            {23,   4200},   /* Azuela Cove area */
-            {30,   5800},   /* R. Castillo Street */
-            {24,   7400},   /* Agdao Flyover */
-            {31,   8100},   /* Leon Garcia Street */
-            {25,   8500},   /* Magsaysay Park */
-            {28,  10500},   /* Quezon Boulevard */
-            {32,  12800},   /* Rizal Street */
-            { 3,  13500},   /* Claveria */
-        }
-    },
-    {   /* route 7 */
-        "Route 5", "Bankerohan to Agdao Public Market", 10,
-        {
-            { 5,      0},   /* Bankerohan */
-            {33,    800},   /* Magallanes Street (Pichon) */
-            {29,   2200},   /* J.P. Laurel Avenue */
-            {34,   3100},   /* Ramon Magsaysay Avenue */
-            {35,   4000},   /* Guzman Street */
-            {36,   4600},   /* Sobrecary Street */
-            {37,   5300},   /* Monteverde Street */
-            {38,   5900},   /* F. Bangoy Street */
-            {31,   6400},   /* Leon Garcia Street */
-            { 6,   7100},   /* Agdao Public Market */
-        }
-    },
-    {   /* route 8 */
-        "Route 5", "Agdao Public Market to Bankerohan", 6,
-        {
-            { 6,      0},   /* Agdao Public Market */
-            {31,    800},   /* Leon Garcia Street */
-            {28,   2500},   /* Quezon Boulevard */
-            {39,   3400},   /* Aurora Quezon Street */
-            {40,   4100},   /* San Pedro Street */
-            { 5,   5200},   /* Bankerohan */
-        }
-    },
-};
-
-int billableKm(int distanceMeters, int policy)
+int readInputLine(const char prompt[], char buffer[], int bufferSize)
 {
-    if (distanceMeters <= 0) {
+    int character;
+
+    printf("%s", prompt);
+    fflush(stdout);
+    if (fgets(buffer, bufferSize, stdin) == NULL) {
         return 0;
     }
-    if (policy == POLICY_ROUND_NEAREST) {
-        return (distanceMeters + 500) / 1000;   /* .5 km and above goes up */
-    }
-    return (distanceMeters + 999) / 1000;       /* any fraction goes up    */
-}
-
-int roundToStep(int centavos)
-{
-    return (centavos + ROUNDING_STEP_CENTAVOS / 2)
-           / ROUNDING_STEP_CENTAVOS * ROUNDING_STEP_CENTAVOS;
-}
-
-int calculateRegularFare(int distanceMeters, int policy)
-{
-    int km = billableKm(distanceMeters, policy);
-    int fare = BASE_FARE_CENTAVOS;
-
-    if (km > BASE_DISTANCE_KM) {                 /* only charge extra km */
-        fare += (km - BASE_DISTANCE_KM) * PER_KM_CENTAVOS;
-    }
-    return roundToStep(fare);
-}
-
-
-int applyDiscount(int regularFare, enum PassengerType type)
-{
-    if (type == PASSENGER_REGULAR) {
-        return regularFare;
-    }
-    return roundToStep(regularFare * (100 - DISCOUNT_PERCENT) / 100);
-}
-
-void formatPesos(char out[], int size, int centavos)
-{
-    snprintf(out, (size_t)size, "PHP %d.%02d", centavos / 100, centavos % 100);
-}
-
-void formatKm(char out[], int size, int meters)
-{
-    snprintf(out, (size_t)size, "%d.%d km", meters / 1000, (meters % 1000) / 100);
-}
-
-int routeLengthMeters(const struct Route *route)
-{
-    return route->stops[route->stopCount - 1].meters;
-}
-
-
-void stopLabel(char out[], int size, int stopIndex)
-{
-    if (stops[stopIndex].type == STOP_ROAD) {
-        snprintf(out, (size_t)size, "%s *", stops[stopIndex].name);
-    } else {
-        snprintf(out, (size_t)size, "%s", stops[stopIndex].name);
-    }
-}
-
-
-enum TripCheck validateTrip(const struct Route *route, int originPos, int destinationPos)
-{
-    if (originPos == destinationPos) {
-        return TRIP_SAME_STOP;
-    }
-    if (route->stops[destinationPos].meters < route->stops[originPos].meters) {
-        return TRIP_WRONG_DIRECTION;
-    }
-    return TRIP_OK;
-}
-
-void calculateTripFare(const struct Route *route, int routeIndex,
-                       int originPos, int destinationPos,
-                       enum PassengerType type, struct FareResult *result)
-{
-    result->routeIndex = routeIndex;
-    result->originPos = originPos;
-    result->destinationPos = destinationPos;
-    result->passenger = type;
-    result->distanceMeters = route->stops[destinationPos].meters
-                             - route->stops[originPos].meters;
-    result->billedKm = billableKm(result->distanceMeters, DEFAULT_PARTIAL_KM_POLICY);
-    result->regularFare = calculateRegularFare(result->distanceMeters,
-                                               DEFAULT_PARTIAL_KM_POLICY);
-    result->finalFare = applyDiscount(result->regularFare, type);
-}
-
-void readLine(char buffer[], int size)
-{
-    size_t length;
-    int extra;
-
-    if (fgets(buffer, size, stdin) == NULL) {
-        printf("\nInput closed. Exiting program.\n");
-        exit(0);
-    }
-
-    length = strlen(buffer);
-    if (length > 0 && buffer[length - 1] == '\n') {
-        buffer[length - 1] = '\0';              /* remove Enter */
-    } else {
-        /* The line was longer than the buffer: discard the leftovers. */
-        while ((extra = getchar()) != '\n' && extra != EOF) {
-            /* do nothing, just skip the character */
+    if (strchr(buffer, '\n') == NULL && !feof(stdin)) {
+        while ((character = getchar()) != '\n' && character != EOF) {
         }
-    }
-}
-
-void trimSpaces(char text[])
-{
-    int start = 0;
-    int i = 0;
-    int end;
-
-    while (text[start] != '\0' && isspace((unsigned char)text[start])) {
-        start++;                                /* skip leading spaces */
-    }
-    while (text[start] != '\0') {               /* shift text to the left */
-        text[i] = text[start];
-        i++;
-        start++;
-    }
-    text[i] = '\0';
-
-    end = i - 1;
-    while (end >= 0 && isspace((unsigned char)text[end])) {
-        text[end] = '\0';                       /* cut trailing spaces */
-        end--;
-    }
-}
-
-int isDigitsOnly(const char text[])
-{
-    int i = 0;
-
-    if (text[0] == '\0') {
-        return 0;
-    }
-    while (text[i] != '\0') {
-        if (!isdigit((unsigned char)text[i])) {
-            return 0;
-        }
-        i++;
+        return -1;
     }
     return 1;
 }
 
-int readIntInRange(const char prompt[], int min, int max)
+int readInteger(const char prompt[], int minimum, int maximum, int *answer)
 {
-    char line[INPUT_SIZE];
+    char line[128];
+    int status;
+    long value;
+    char *end;
 
-    while (1) {
-        printf("%s", prompt);
-        readLine(line, INPUT_SIZE);
-        trimSpaces(line);
-
-        /* at most 9 digits, so the number always fits in an int */
-        if (isDigitsOnly(line) && strlen(line) <= 9) {
-            int value = atoi(line);
-            if (value >= min && value <= max) {
-                return value;
-            }
+    for (;;) {
+        status = readInputLine(prompt, line, sizeof(line));
+        if (status == 0) {
+            return 0;
         }
-        printf("  Invalid input. Please enter a whole number from %d to %d.\n\n",
-               min, max);
+        if (status < 0) {
+            printf("Error: input is too long. Please try again.\n");
+            continue;
+        }
+
+        value = strtol(line, &end, 10);
+        while (*end == ' ' || *end == '\t' || *end == '\r' || *end == '\n') {
+            end++;
+        }
+        if (end != line && *end == '\0'
+                && value >= minimum && value <= maximum) {
+            *answer = (int)value;
+            return 1;
+        }
+        printf("Error: enter a whole number from %d to %d.\n",
+               minimum, maximum);
     }
 }
 
-void waitForEnter(void)
+int roundFare(int centavos)
 {
-    char line[INPUT_SIZE];
-
-    printf("\nPress Enter to return to the main menu...");
-    readLine(line, INPUT_SIZE);
+    return ((centavos + ROUNDING_CENTAVOS - 1) / ROUNDING_CENTAVOS)
+           * ROUNDING_CENTAVOS;
 }
 
-enum PassengerType selectPassengerType(void)
+int calculateFare(int distanceTenths, int discountPercent)
 {
-    int choice;
+    int fare = BASE_FARE_CENTAVOS;
+    int discountedFare;
 
-    printf("\nPassenger type:\n");
-    printf("  1. Regular\n");
-    printf("  2. Student\n");
-    printf("  3. Senior citizen\n");
-    printf("  4. Person with disability (PWD)\n");
-    choice = readIntInRange("Enter passenger type (1-4): ", 1, 4);
-
-    switch (choice) {                           /* turn the number into the enum */
-        case 2:  return PASSENGER_STUDENT;
-        case 3:  return PASSENGER_SENIOR;
-        case 4:  return PASSENGER_PWD;
-        default: return PASSENGER_REGULAR;
+    if (distanceTenths > BASE_DISTANCE_KM * 10) {
+        fare += (distanceTenths - BASE_DISTANCE_KM * 10)
+                * (PER_KM_CENTAVOS / 10);
     }
+    discountedFare = fare * (100 - discountPercent) / 100;
+    return roundFare(discountedFare);
 }
 
-void printBorder(char fillChar)
+void formatPesos(char text[], int size, int centavos)
+{
+    snprintf(text, size, "PHP %d.%02d", centavos / 100, centavos % 100);
+}
+
+void printDashes(int count)
 {
     int i;
-
-    printf("+");
-    for (i = 0; i < BOX_TEXT_WIDTH + 2; i++) {
-        printf("%c", fillChar);
+    for (i = 0; i < count; i++) {
+        putchar('-');
     }
+}
+
+void printRule(void)
+{
+    putchar('+');
+    printDashes(BOX_INNER);
     printf("+\n");
 }
 
-
-void printBoxLine(const char text[])
-{
-    printf("| %-*.*s |\n", BOX_TEXT_WIDTH, BOX_TEXT_WIDTH, text);
-}
-
-
-void printBoxCentered(const char text[])
+void printCentered(const char text[])
 {
     int length = (int)strlen(text);
-    int left;
+    int left = (BOX_INNER - length) / 2;
+    int right = BOX_INNER - length - left;
 
-    if (length > BOX_TEXT_WIDTH) {
-        length = BOX_TEXT_WIDTH;
+    if (left < 0) {
+        printf("| %s |\n", text);
+    } else {
+        printf("|%*s%s%*s|\n", left, "", text, right, "");
     }
-    left = (BOX_TEXT_WIDTH - length) / 2;
-    printf("| %*s%-*.*s |\n", left, "",
-           BOX_TEXT_WIDTH - left, BOX_TEXT_WIDTH - left, text);
 }
 
+void printLine(const char text[])
+{
+    printf("| %-49.49s |\n", text);
+}
 
+void printRow(const char label[], const char value[])
+{
+    printf("| %-14.14s : %-32.32s |\n", label, value);
+}
 
+void printMatrixRule(void)
+{
+    putchar('+');
+    printDashes(13);
+    putchar('+');
+    printDashes(18);
+    putchar('+');
+    printDashes(18);
+    printf("+\n");
+}
 
-void displayMenu(void)
+void showMenu(void)
 {
     printf("\n");
-    printBorder('=');
-    printBoxCentered("DAVAO CITY JEEPNEY FARE CALCULATOR");
-    printBorder('=');
-    printBoxLine("  1. Calculate jeepney fare");
-    printBoxLine("  2. View available routes");
-    printBoxLine("  3. View fare matrix");
-    printBoxLine("  4. View passenger discount information");
-    printBoxLine("  5. Exit");
-    printBorder('=');
+    printRule();
+    printCentered("DAVAO JEEPNEY FARE CALCULATOR");
+    printRule();
+    printLine("1. Compute a fare");
+    printLine("2. View routes and stops");
+    printLine("3. Fare matrix (1-10 km)");
+    printLine("4. Discount information");
+    printLine("5. Exit");
+    printRule();
 }
 
-
-void displayRouteList(void)
+void listRoutes(void)
 {
-    char text[96];
-    char km[16];
     int i;
 
-    printBorder('=');
-    printBoxCentered("AVAILABLE JEEPNEY ROUTES");
-    printBorder('=');
+    printf("\nAVAILABLE ROUTES:\n");
     for (i = 0; i < ROUTE_COUNT; i++) {
-        if (i == 0 || strcmp(routes[i].routeName, routes[i - 1].routeName) != 0) {
-            if (i > 0) {
-                printBoxLine("");
-            }
-            printBoxLine(routes[i].routeName);
-        }
-        formatKm(km, (int)sizeof km, routeLengthMeters(&routes[i]));
-        snprintf(text, sizeof text, "  %d. %-33s %8s", i + 1, routes[i].direction, km);
-        printBoxLine(text);
+        printf("%2d. %-29s | %s | %s\n", i + 1, ROUTES[i].name,
+               ROUTES[i].category, ROUTES[i].direction);
     }
-    printBorder('-');
-    printBoxLine("Routes collected by our group. Distances are");
-    printBoxLine("map estimates, not official LTFRB data.");
-    printBorder('=');
 }
 
-
-void displayRouteStops(const struct Route *route)
+void listStops(const Route *route, int firstNumber, int lastNumber)
 {
-    char text[96];
-    char label[48];
-    char km[16];
-    int hasRoadStop = 0;
+    int number;
+
+    for (number = firstNumber; number <= lastNumber; number++) {
+        const Stop *stop = &route->stops[number - 1];
+        printf("%2d. %-43s %3d.%d km\n", number, stop->name,
+               stop->kmTenths / 10, stop->kmTenths % 10);
+    }
+}
+
+void showRoutes(void)
+{
     int i;
+    int s;
 
-    printBorder('=');
-    printBoxCentered(route->routeName);
-    printBoxCentered(route->direction);
-    printBorder('-');
-    for (i = 0; i < route->stopCount; i++) {
-        int stopIndex = route->stops[i].stopIndex;
-
-        stopLabel(label, (int)sizeof label, stopIndex);
-        formatKm(km, (int)sizeof km, route->stops[i].meters);
-        snprintf(text, sizeof text, "%2d. %-34s %8s", i + 1, label, km);
-        printBoxLine(text);
-        if (stops[stopIndex].type == STOP_ROAD) {
-            hasRoadStop = 1;
-        }
-    }
-    printBorder('-');
-    printBoxLine("Distance is measured from the first stop.");
-    if (hasRoadStop) {
-        printBoxLine("* = road reference (approximate point)");
-    }
-    printBorder('=');
-}
-
-
-int selectRoute(void)
-{
-    int choice;
-
-    displayRouteList();
-    choice = readIntInRange("Enter route number (0 = back to menu): ", 0, ROUTE_COUNT);
-    return choice - 1;                          /* 0 becomes -1 = cancel */
-}
-
-
-void displayFareReceipt(const struct FareResult *result)
-{
-    const struct Route *route = &routes[result->routeIndex];
-    int originStop = route->stops[result->originPos].stopIndex;
-    int destinationStop = route->stops[result->destinationPos].stopIndex;
-    char money[24];
-    char km[16];
-    char label[48];
-    char text[96];
-    char discountLabel[32];
-
-    printBorder('=');
-    printBoxCentered("JEEPNEY FARE RECEIPT");
-    printBorder('=');
-
-    snprintf(text, sizeof text, "%-16s: %s", "Route", route->routeName);
-    printBoxLine(text);
-    snprintf(text, sizeof text, "%-16s: %s", "Direction", route->direction);
-    printBoxLine(text);
-
-    stopLabel(label, (int)sizeof label, originStop);
-    snprintf(text, sizeof text, "%-16s: %s", "Boarding stop", label);
-    printBoxLine(text);
-    stopLabel(label, (int)sizeof label, destinationStop);
-    snprintf(text, sizeof text, "%-16s: %s", "Destination", label);
-    printBoxLine(text);
-
-    snprintf(text, sizeof text, "%-16s: %s", "Passenger type",
-             passengerNames[result->passenger]);
-    printBoxLine(text);
-
-    formatKm(km, (int)sizeof km, result->distanceMeters);
-    snprintf(text, sizeof text, "%-16s: %s (billed %d km)", "Distance",
-             km, result->billedKm);
-    printBoxLine(text);
-
-    formatPesos(money, (int)sizeof money, result->regularFare);
-    snprintf(text, sizeof text, "%-16s: %s", "Regular fare", money);
-    printBoxLine(text);
-
-    snprintf(discountLabel, sizeof discountLabel, "Discount (%d%%)", DISCOUNT_PERCENT);
-    if (result->passenger == PASSENGER_REGULAR) {
-        snprintf(text, sizeof text, "%-16s: none", discountLabel);
-    } else {
-        formatPesos(money, (int)sizeof money, result->regularFare - result->finalFare);
-        snprintf(text, sizeof text, "%-16s: - %s", discountLabel, money);
-    }
-    printBoxLine(text);
-
-    printBorder('-');
-    formatPesos(money, (int)sizeof money, result->finalFare);
-    snprintf(text, sizeof text, "%-16s: %s", "AMOUNT PAYABLE", money);
-    printBoxLine(text);
-    printBorder('-');
-    printBoxLine("Distance is estimated from the route data.");
-    if (stops[originStop].type == STOP_ROAD || stops[destinationStop].type == STOP_ROAD) {
-        printBoxLine("* = road reference (approximate point)");
-    }
-    printBorder('=');
-}
-
-void calculateFareScreen(void)
-{
-    int again;
-
-    do {
-        int routeIndex;
-        const struct Route *route;
-        int originPos;
-        int destinationPos;
-        struct FareResult result;
-
+    for (i = 0; i < ROUTE_COUNT; i++) {
         printf("\n");
-        routeIndex = selectRoute();
-        if (routeIndex < 0) {
-            return;                             /* user chose 0: back to menu */
+        printRule();
+        printCentered(ROUTES[i].name);
+        printLine(ROUTES[i].category);
+        printLine(ROUTES[i].direction);
+        printRule();
+
+        for (s = 0; s < ROUTES[i].stopCount; s++) {
+            const Stop *stop = &ROUTES[i].stops[s];
+            char stopLine[96];
+
+            snprintf(stopLine, sizeof(stopLine), "%2d. %-35.35s %3d.%d km",
+                     s + 1, stop->name, stop->kmTenths / 10,
+                     stop->kmTenths % 10);
+            printLine(stopLine);
         }
-        route = &routes[routeIndex];
-
-        printf("\n");
-        displayRouteStops(route);
-        originPos = readIntInRange("Enter your BOARDING stop number: ",
-                                   1, route->stopCount) - 1;
-        destinationPos = readIntInRange("Enter your DESTINATION stop number: ",
-                                        1, route->stopCount) - 1;
-
-        switch (validateTrip(route, originPos, destinationPos)) {
-            case TRIP_SAME_STOP:
-                printf("\n  Your boarding stop and destination are the same stop.\n");
-                printf("  Please choose two different stops.\n");
-                break;
-            case TRIP_WRONG_DIRECTION:
-                printf("\n  This jeepney travels from %s toward %s.\n",
-                       stops[route->stops[0].stopIndex].name,
-                       stops[route->stops[route->stopCount - 1].stopIndex].name);
-                printf("  Your destination comes BEFORE your boarding stop.\n");
-                printf("  Choose the opposite direction from the route list.\n");
-                break;
-            default: {                          /* TRIP_OK */
-                enum PassengerType type = selectPassengerType();
-
-                calculateTripFare(route, routeIndex, originPos, destinationPos,
-                                  type, &result);
-                printf("\n");
-                displayFareReceipt(&result);
-                break;
-            }
-        }
-
-        printf("\n  1. Calculate another fare\n");
-        printf("  2. Return to main menu\n");
-        again = readIntInRange("Enter your choice (1-2): ", 1, 2);
-    } while (again == 1);
-}
-
-
-void displayRoutesScreen(void)
-{
-    int choice;
-
-    printf("\n");
-    displayRouteList();
-    do {
-        choice = readIntInRange("Enter route number to see its stops (0 = back): ",
-                                0, ROUTE_COUNT);
-        if (choice > 0) {
-            printf("\n");
-            displayRouteStops(&routes[choice - 1]);
-        }
-    } while (choice != 0);
-}
-
-void displayFareMatrixScreen(void)
-{
-    char money1[24];
-    char money2[24];
-    char text[96];
-    int km;
-
-    printf("\n");
-    printBorder('=');
-    printBoxCentered("FARE MATRIX - TRADITIONAL JEEPNEY");
-    printBorder('=');
-
-    formatPesos(money1, (int)sizeof money1, BASE_FARE_CENTAVOS);
-    snprintf(text, sizeof text, "Base fare     : %s (first %d km)", money1, BASE_DISTANCE_KM);
-    printBoxLine(text);
-
-    formatPesos(money1, (int)sizeof money1, PER_KM_CENTAVOS);
-    snprintf(text, sizeof text, "Each extra km : %s", money1);
-    printBoxLine(text);
-
-    snprintf(text, sizeof text, "Discount      : %d%% (student, senior, PWD)", DISCOUNT_PERCENT);
-    printBoxLine(text);
-
-    formatPesos(money1, (int)sizeof money1, ROUNDING_STEP_CENTAVOS);
-    snprintf(text, sizeof text, "Rounding      : nearest %s", money1);
-    printBoxLine(text);
-
-    if (DEFAULT_PARTIAL_KM_POLICY == POLICY_ROUND_UP) {
-        printBoxLine("Partial km    : any fraction counts as 1 km");
-    } else {
-        printBoxLine("Partial km    : rounded to the nearest km");
+        printRule();
     }
-
-    printBorder('-');
-    printBoxLine("Distance     Regular       Discounted");
-    printBorder('-');
-    for (km = 1; km <= 10; km++) {              /* one table row per km */
-        int regular = calculateRegularFare(km * 1000, DEFAULT_PARTIAL_KM_POLICY);
-        int discounted = applyDiscount(regular, PASSENGER_STUDENT);
-
-        formatPesos(money1, (int)sizeof money1, regular);
-        formatPesos(money2, (int)sizeof money2, discounted);
-        snprintf(text, sizeof text, "%2d km        %-13s %s", km, money1, money2);
-        printBoxLine(text);
-    }
-
-    printBorder('-');
-    printBoxLine("Rates follow LTFRB/DOTr (Sept 28, 2026).");
-    printBoxLine("Rounding and partial km: group decision.");
-    printBorder('=');
-    waitForEnter();
 }
 
-
-void displayDiscountInfoScreen(void)
+void showReceipt(const Route *route, int boardIndex, int dropIndex,
+                 const Passenger *passenger)
 {
-    char text[96];
+    int distanceTenths = route->stops[dropIndex].kmTenths
+                       - route->stops[boardIndex].kmTenths;
+    int regularFare = calculateFare(distanceTenths, 0);
+    int totalFare = calculateFare(distanceTenths, passenger->discountPercent);
+    char text[48];
 
     printf("\n");
-    printBorder('=');
-    printBoxCentered("PASSENGER DISCOUNT INFORMATION");
-    printBorder('=');
+    printRule();
+    printCentered("FARE RECEIPT");
+    printRule();
+    printRow("Route", route->name);
+    printRow("Direction", route->direction);
+    printRow("Boarding stop", route->stops[boardIndex].name);
+    printRow("Drop-off stop", route->stops[dropIndex].name);
+    snprintf(text, sizeof(text), "%d.%d km",
+             distanceTenths / 10, distanceTenths % 10);
+    printRow("Distance", text);
+    printRow("Passenger type", passenger->name);
+    formatPesos(text, sizeof(text), regularFare);
+    printRow("Regular fare", text);
+    snprintf(text, sizeof(text), "%d%%", passenger->discountPercent);
+    printRow("Discount", text);
+    formatPesos(text, sizeof(text), totalFare);
+    printRow("TOTAL FARE", text);
+    printRule();
+}
 
-    snprintf(text, sizeof text, "%d%% off the regular fare for:", DISCOUNT_PERCENT);
-    printBoxLine(text);
-    printBoxLine("");
-    printBoxLine("STUDENTS (RA 11314)");
-    printBoxLine("  School ID, or validated enrollment form");
-    printBoxLine("  plus a government ID. Does not cover");
-    printBoxLine("  postgraduate or short informal courses.");
-    printBoxLine("");
-    printBoxLine("SENIOR CITIZENS (RA 9994)");
-    printBoxLine("  Show a valid senior citizen ID.");
-    printBoxLine("");
-    printBoxLine("PERSONS WITH DISABILITY (RA 10754)");
-    printBoxLine("  Mayor/barangay-issued PWD ID, passport,");
-    printBoxLine("  or transport discount fare ID.");
-    printBorder('-');
-    printBoxLine("Only ONE discount applies per trip.");
-    printBoxLine("Discounts cannot be combined.");
-    printBoxLine("This program does not check IDs.");
-    printBorder('=');
-    waitForEnter();
+void showFareMatrix(void)
+{
+    int kilometer;
+    char distanceText[16];
+    char regularFareText[32];
+    char discountedFareText[32];
+
+    printf("\n");
+    printRule();
+    printCentered("FARE MATRIX (1-10 km)");
+    printMatrixRule();
+    printf("|%-13s|%-18s|%-18s|\n",
+           " Distance", " Regular fare", " Discounted");
+    printMatrixRule();
+
+    for (kilometer = 1; kilometer <= 10; kilometer++) {
+        int regularFare = calculateFare(kilometer * 10, 0);
+        int discountedFare = calculateFare(kilometer * 10, DISCOUNT_PERCENT);
+        char fareText[24];
+
+        snprintf(distanceText, sizeof(distanceText), " %d km", kilometer);
+        formatPesos(fareText, sizeof(fareText), regularFare);
+        snprintf(regularFareText, sizeof(regularFareText), " %s", fareText);
+        formatPesos(fareText, sizeof(fareText), discountedFare);
+        snprintf(discountedFareText, sizeof(discountedFareText), " %s",
+                 fareText);
+        printf("|%-13s|%-18s|%-18s|\n",
+               distanceText, regularFareText, discountedFareText);
+    }
+    printMatrixRule();
+}
+
+void showDiscountInformation(void)
+{
+    char text[64];
+
+    printf("\n");
+    printRule();
+    printCentered("DISCOUNT INFORMATION");
+    printRule();
+    snprintf(text, sizeof(text), "Students receive a %d%% discount.",
+             DISCOUNT_PERCENT);
+    printLine(text);
+    snprintf(text, sizeof(text), "Senior citizens receive %d%% off.",
+             DISCOUNT_PERCENT);
+    printLine(text);
+    snprintf(text, sizeof(text), "PWD passengers receive %d%% off.",
+             DISCOUNT_PERCENT);
+    printLine(text);
+    printLine("Regular passengers pay full fare.");
+    printLine("Fares are rounded up to the next 25 centavos.");
+    printRule();
 }
 
 int main(void)
 {
     int choice;
+    int routeChoice;
+    int boardNumber;
+    int dropNumber;
+    int passengerChoice;
+    int i;
+    const Route *route;
+    const Passenger *passenger;
 
-    do {
-        displayMenu();
-        choice = readIntInRange("Enter your choice (1-5): ", 1, 5);
-
-        switch (choice) {
-            case 1:
-                calculateFareScreen();
-                break;
-            case 2:
-                displayRoutesScreen();
-                break;
-            case 3:
-                displayFareMatrixScreen();
-                break;
-            case 4:
-                displayDiscountInfoScreen();
-                break;
-            case 5:
-                printf("\nThank you for using the Davao City Jeepney Fare Calculator!\n");
-                break;
-            default:
-                break;      /* cannot happen: readIntInRange only allows 1-5 */
+    for (;;) {
+        showMenu();
+        if (!readInteger("Choose an option (1-5): ", 1, 5, &choice)) {
+            break;
         }
-    } while (choice != 5);
 
+        if (choice == 1) {
+            listRoutes();
+            if (!readInteger("Choose a route: ", 1, ROUTE_COUNT,
+                             &routeChoice)) {
+                break;
+            }
+            route = &ROUTES[routeChoice - 1];
+
+            printf("\nBoarding stops on %s:\n", route->name);
+            listStops(route, 1, route->stopCount - 1);
+            if (!readInteger("Enter boarding stop number: ", 1,
+                             route->stopCount - 1, &boardNumber)) {
+                break;
+            }
+
+            printf("\nDrop-off stops after %s:\n",
+                   route->stops[boardNumber - 1].name);
+            listStops(route, boardNumber + 1, route->stopCount);
+            if (!readInteger("Enter drop-off stop number: ", boardNumber + 1,
+                             route->stopCount, &dropNumber)) {
+                break;
+            }
+
+            printf("\nPassenger types:\n");
+            for (i = 0; i < PASSENGER_COUNT; i++) {
+                printf("%d. %s\n", i + 1, PASSENGERS[i].name);
+            }
+            if (!readInteger("Choose passenger type (1-4): ",
+                             1, PASSENGER_COUNT, &passengerChoice)) {
+                break;
+            }
+            passenger = &PASSENGERS[passengerChoice - 1];
+            showReceipt(route, boardNumber - 1, dropNumber - 1, passenger);
+        } else if (choice == 2) {
+            showRoutes();
+        } else if (choice == 3) {
+            showFareMatrix();
+        } else if (choice == 4) {
+            showDiscountInformation();
+        } else {
+            break;
+        }
+    }
+
+    printf("Thank you for using the fare calculator.\n");
     return 0;
 }
